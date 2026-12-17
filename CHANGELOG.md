@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Product categories: `products->create()` accepts `category_id` (the API assigns the default category when it is omitted), `Product` exposes `category_id` and `category_name`, and `products->listCategories()` calls `GET products/categories` and returns the groups as `ProductCategoryGroup[]`.
 - Product management: `products->retrieve()`, `update()`, `updateMetadata()`, `search()` and `delete()`.
 - Customer management: `customers->retrieve()`, `update()`, `search()` and `delete()`. Searches return a `ProductSearchResult` / `CustomerSearchResult` with `meta` and the list of resources.
 - Subscription cancellation: `subscriptions->cancel($subscriptionId)` calls `POST subscriptions/{id}/cancel` and returns a `SubscriptionCancellation` (`subscription_id`, `status`, `status_text`, `cancelled_at`, `isCancelled()`). The call is idempotent: an already cancelled subscription answers with the date of the first cancellation. Requires a secret key.

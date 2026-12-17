@@ -8,6 +8,7 @@ use Tahsilat\Exception\ApiErrorException;
 use Tahsilat\Exception\AuthenticationException;
 use Tahsilat\Exception\InvalidRequestException;
 use Tahsilat\Resource\Product;
+use Tahsilat\Resource\ProductCategoryGroup;
 use Tahsilat\Resource\ProductSearchResult;
 
 /**
@@ -129,5 +130,27 @@ class ProductService extends AbstractService
         $this->request('delete', '/products/' . $this->pathId($productId, 'Product'), [], $opts);
 
         return true;
+    }
+
+    /**
+     * List the product categories, grouped
+     *
+     * @param array<string, mixed> $opts Request options
+     * @return ProductCategoryGroup[] Product category group resources
+     * @throws AuthenticationException
+     */
+    public function listCategories(array $opts = []): array
+    {
+        $response = $this->request('get', '/products/categories', [], $opts);
+
+        $groups = [];
+
+        foreach ($response as $row) {
+            if (is_array($row)) {
+                $groups[] = new ProductCategoryGroup($row);
+            }
+        }
+
+        return $groups;
     }
 }

@@ -68,6 +68,7 @@ require_once __DIR__ . '/src/Resource/Customer.php';
 require_once __DIR__ . '/src/Resource/CustomerSearchResult.php';
 require_once __DIR__ . '/src/Resource/Product.php';
 require_once __DIR__ . '/src/Resource/ProductSearchResult.php';
+require_once __DIR__ . '/src/Resource/ProductCategoryGroup.php';
 require_once __DIR__ . '/src/Resource/Refund.php';
 require_once __DIR__ . '/src/Resource/WebhookEvent.php';
 require_once __DIR__ . '/src/Resource/Commission.php';
