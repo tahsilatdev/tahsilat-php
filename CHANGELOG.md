@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Product management: `products->retrieve()`, `update()`, `updateMetadata()`, `search()` and `delete()`.
+- Customer management: `customers->retrieve()`, `update()`, `search()` and `delete()`. Searches return a `ProductSearchResult` / `CustomerSearchResult` with `meta` and the list of resources.
 - Subscription cancellation: `subscriptions->cancel($subscriptionId)` calls `POST subscriptions/{id}/cancel` and returns a `SubscriptionCancellation` (`subscription_id`, `status`, `status_text`, `cancelled_at`, `isCancelled()`). The call is idempotent: an already cancelled subscription answers with the date of the first cancellation. Requires a secret key.
 - Subscription (recurring payment) support, matching the API docs: `products->create()` accepts `is_recurring`, `billing_interval`, `interval_count`; `payments->create()` accepts `subscription_credential_id`. `Product` gains `isRecurring()` / `getRecurringText()`.
 - `TransactionResult` and `WebhookEvent` expose the new `subscription` block via `hasSubscription()`, `getSubscription()`, `getSubscriptionId()`, `getSubscriptionCycleNumber()`, `isInitialSubscriptionPayment()` and `getSubscriptionStatusTextTr()`.
@@ -14,7 +16,12 @@ All notable changes to this project will be documented in this file.
 - Commission listing now covers **all** of the merchant's active POSes (not just the primary one). Each row carries `company_pos_credential_id`, `pos_id` and `pos_name`, so rates stay attributable per POS. `getBankName()` now resolves from `pos_name`.
 
 ### Changed
+- An access token rejected with HTTP 403 and error code 1002 is now refreshed and the request retried once, like a 401.
 - `commissions->search()` without a BIN previously returned only the primary POS's rates; it now returns every active POS's rates. Existing fields are unchanged (additive).
+
+### Fixed
+- A request could carry the body of the previous request made by the same service, e.g. `transactions->retrieve()` after `transactions->refund()`.
+- `init.php` did not load the subscription classes, so `$tahsilat->subscriptions` failed without Composer.
 
 ## [2.0.0] - 2026-01-XX
 

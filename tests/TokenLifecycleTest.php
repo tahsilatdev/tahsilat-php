@@ -110,6 +110,40 @@ class TokenLifecycleTest extends TestCase
         $this->assertSame('Bearer tok_new', $fake->calls[3]['headers']['Authorization']);
     }
 
+    public function testRejectedTokenAnsweredWithForbiddenIsRefreshedOnce(): void
+    {
+        $fake = new FakeHttpClient();
+        $client = new TestableTahsilatClient(self::API_KEY, $fake);
+        $service = new CommissionService($client, $fake);
+
+        $fake->queue($this->tokenResponse('tok_stale'));
+        $fake->queueHttpError(403, 'Geçersiz token', 1002);
+        $fake->queue($this->tokenResponse('tok_new'));
+        $fake->queue(['status' => true, 'data' => []]);
+
+        $service->search();
+
+        $this->assertCount(4, $fake->calls);
+        $this->assertSame('Bearer tok_new', $fake->calls[3]['headers']['Authorization']);
+    }
+
+    public function testOtherForbiddenErrorsAreNotRetried(): void
+    {
+        $fake = new FakeHttpClient();
+        $client = new TestableTahsilatClient(self::API_KEY, $fake);
+        $service = new CommissionService($client, $fake);
+
+        $fake->queue($this->tokenResponse('tok_1'));
+        $fake->queueHttpError(403, 'Yetkisiz işlem');
+
+        try {
+            $service->search();
+            $this->fail('The error was not thrown.');
+        } catch (ApiErrorException $exception) {
+            $this->assertCount(2, $fake->calls);
+        }
+    }
+
     public function testSecondConsecutiveUnauthorizedPropagates(): void
     {
         $fake = new FakeHttpClient();

@@ -28,7 +28,9 @@ namespace Tahsilat\Resource;
  * @property string|null $formatted_created_at Human-readable creation date
  * @property string|null $formatted_updated_at Human-readable update date
  * @property array|null $metadata Customer metadata array
- * @property string|null $payment_link Payment link if available
+ * @property array|null $payment_link Payment link block (`has_payment_link`)
+ * @property string|null $notes Customer notes
+ * @property array|null $subscription Subscription block (`has_subscription`), only on retrieve
  * @property array|null $timeline Customer activity timeline
  *
  * @package Tahsilat\Resource

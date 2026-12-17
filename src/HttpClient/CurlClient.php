@@ -145,7 +145,8 @@ class CurlClient implements HttpClientInterface
             }
         }
 
-        // Apply options to cURL handle
+        // The handle is reused: without a reset the previous request's body is sent again
+        curl_reset($this->curlHandle);
         curl_setopt_array($this->curlHandle, $opts);
 
         // Execute request with retries
