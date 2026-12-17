@@ -177,4 +177,22 @@ class TokenLifecycleTest extends TestCase
 
         $this->assertCount(2, $fake->calls, 'A 422 must not trigger a token refresh or retry');
     }
+
+    public function testImplausibleExpiryFallsBackToTheTokenLifetime(): void
+    {
+        foreach ([-3600, 86400] as $ttlSeconds) {
+            $fake = new FakeHttpClient();
+            $client = new TestableTahsilatClient(self::API_KEY, $fake);
+            $fake->queue($this->tokenResponse('tok_1', $ttlSeconds));
+            $fake->queue(['status' => true, 'data' => []]);
+            $fake->queue(['status' => true, 'data' => []]);
+
+            $service = new CommissionService($client, $fake);
+            $service->search();
+            $service->search();
+
+            $this->assertCount(3, $fake->calls, 'The token must be reused, not fetched again');
+            $this->assertEqualsWithDelta(time() + 540, $client->__debugInfo()['accessTokenExpiresAt'], 2);
+        }
+    }
 }

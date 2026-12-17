@@ -4,7 +4,7 @@
     "keywords": ["tahsilat", "payment", "gateway", "credit card", "api", "3ds", "pos"],
     "type": "library",
     "license": "MIT",
-    "homepage": "https://github.com/tahsilat/tahsilat-php",
+    "homepage": "https://github.com/tahsilatdev/tahsilat-php",
     "authors": [
         {
             "name": "Tahsilat Development Team",
@@ -38,6 +38,6 @@
     },
     "scripts": {
         "test": "phpunit",
-        "analyse": "phpstan analyse src --level=6"
+        "analyse": "phpstan analyse"
     }
 }

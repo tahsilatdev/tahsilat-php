@@ -1,0 +1,11 @@
+parameters:
+    level: 6
+    paths:
+        - src
+    treatPhpDocTypesAsCertain: false
+    ignoreErrors:
+        # The handle is a resource on PHP 7.4
+        - message: '#^Parameter \#1 \$handle of function curl_close expects CurlHandle, resource given\.$#'
+          path: src/HttpClient/CurlClient.php
+        - message: '#^Unsafe usage of new static\(\)\.$#'
+          path: src/Resource/ApiResource.php

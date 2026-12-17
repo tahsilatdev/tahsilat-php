@@ -122,7 +122,7 @@ class Customer extends ApiResource
     /**
      * Get the timeline events
      *
-     * @return array
+     * @return array<int, array<string, mixed>>
      */
     public function getTimeline(): array
     {

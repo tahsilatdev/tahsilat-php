@@ -32,6 +32,19 @@ use Tahsilat\Service\BinLookupService;
  */
 class TahsilatClient
 {
+    private const TOKEN_LIFETIME_SECONDS = 600;
+
+    private const FALLBACK_TOKEN_LIFETIME_SECONDS = 540;
+
+    private const GLOBAL_DEFAULTS = [
+        'api_version' => 'getApiVersion',
+        'max_retries' => 'getMaxRetries',
+        'connect_timeout' => 'getConnectTimeout',
+        'timeout' => 'getTimeout',
+        'verify_ssl_certs' => 'getVerifySslCerts',
+        'ca_bundle_path' => 'getCaBundlePath',
+    ];
+
     /**
      * @var string The API key for authentication
      */
@@ -85,8 +98,7 @@ class TahsilatClient
 
         Tahsilat::setApiKey($apiKey);
 
-        $this->config = array_merge($this->getDefaultConfig(), $config);
-        $this->applyConfig();
+        $this->config = $config;
 
         // The access token is fetched LAZILY on the first API call (see
         // ensureAccessToken): constructing a client is free, no token is
@@ -120,51 +132,6 @@ class TahsilatClient
     }
 
     /**
-     * Get default configuration
-     *
-     * @return array<string, mixed> Default configuration
-     */
-    private function getDefaultConfig(): array
-    {
-        return [
-            'api_version' => 'v1',
-            'api_base' => null,
-            'max_retries' => 3,
-            'connect_timeout' => 30,
-            'timeout' => 80,
-            'verify_ssl_certs' => true,
-            'ca_bundle_path' => null,
-        ];
-    }
-
-    /**
-     * Apply configuration to Tahsilat static class
-     *
-     * @return void
-     */
-    private function applyConfig(): void
-    {
-        if (isset($this->config['api_version'])) {
-            Tahsilat::setApiVersion((string) $this->config['api_version']);
-        }
-        if (isset($this->config['max_retries'])) {
-            Tahsilat::setMaxRetries((int) $this->config['max_retries']);
-        }
-        if (isset($this->config['connect_timeout'])) {
-            Tahsilat::setConnectTimeout((int) $this->config['connect_timeout']);
-        }
-        if (isset($this->config['timeout'])) {
-            Tahsilat::setTimeout((int) $this->config['timeout']);
-        }
-        if (isset($this->config['verify_ssl_certs'])) {
-            Tahsilat::setVerifySslCerts((bool) $this->config['verify_ssl_certs']);
-        }
-        if (isset($this->config['ca_bundle_path'])) {
-            Tahsilat::setCaBundlePath($this->config['ca_bundle_path']);
-        }
-    }
-
-    /**
      * Fetch access token using the API key
      *
      * @return void
@@ -179,14 +146,30 @@ class TahsilatClient
         if ($token !== null && isset($token->access_token) && !empty($token->access_token)) {
             $this->accessToken = (string) $token->access_token;
 
-            $expiresAt = isset($token->expires_at) ? strtotime((string) $token->expires_at) : false;
-            // Fallback slightly under the API's 10-minute token TTL.
-            $this->accessTokenExpiresAt = $expiresAt !== false ? $expiresAt : time() + 540;
+            $this->accessTokenExpiresAt = $this->resolveTokenExpiry($token->expires_at);
 
             Tahsilat::setAccessToken($this->accessToken);
         } else {
             throw new ApiErrorException('Failed to fetch access token', 0, null, null);
         }
+    }
+
+    /**
+     * Use the reported expiry only when it lies within the API's 10-minute token lifetime
+     *
+     * @param string|null $expiresAt Reported expiry date
+     * @return int Unix timestamp
+     */
+    private function resolveTokenExpiry(?string $expiresAt): int
+    {
+        $now = time();
+        $timestamp = $expiresAt !== null ? strtotime($expiresAt) : false;
+
+        if ($timestamp !== false && $timestamp > $now && $timestamp <= $now + self::TOKEN_LIFETIME_SECONDS) {
+            return $timestamp;
+        }
+
+        return $now + self::FALLBACK_TOKEN_LIFETIME_SECONDS;
     }
 
     /**
@@ -321,7 +304,7 @@ class TahsilatClient
         $this->accessToken = $accessToken;
         // Manually supplied tokens carry no expiry info; assume just under
         // the API's 10-minute TTL so ensureAccessToken() won't clobber it.
-        $this->accessTokenExpiresAt = time() + 540;
+        $this->accessTokenExpiresAt = time() + self::FALLBACK_TOKEN_LIFETIME_SECONDS;
         Tahsilat::setAccessToken($accessToken);
     }
 
@@ -334,7 +317,15 @@ class TahsilatClient
      */
     public function getConfig(string $key, $default = null)
     {
-        return $this->config[$key] ?? $default;
+        if (isset($this->config[$key])) {
+            return $this->config[$key];
+        }
+
+        if ($default === null && isset(self::GLOBAL_DEFAULTS[$key])) {
+            return Tahsilat::{self::GLOBAL_DEFAULTS[$key]}();
+        }
+
+        return $default;
     }
 
     /**
@@ -347,6 +338,20 @@ class TahsilatClient
     public function setConfig(string $key, $value): void
     {
         $this->config[$key] = $value;
-        $this->applyConfig();
+    }
+
+    /**
+     * Debug info for var_dump, without the credentials
+     *
+     * @return array<string, mixed>
+     */
+    public function __debugInfo(): array
+    {
+        return [
+            'apiKey' => substr($this->apiKey, 0, 8) . '***',
+            'accessToken' => $this->accessToken === null ? null : '***',
+            'accessTokenExpiresAt' => $this->accessTokenExpiresAt,
+            'config' => $this->config,
+        ];
     }
 }

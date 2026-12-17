@@ -16,7 +16,7 @@ class Tahsilat
     /**
      * @var string SDK Version
      */
-    public const VERSION = '2.0.0';
+    public const VERSION = '1.3.0';
 
     /**
      * @var string Minimum required PHP version

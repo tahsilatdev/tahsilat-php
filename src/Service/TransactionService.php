@@ -10,6 +10,7 @@ use Tahsilat\Exception\InvalidRequestException;
 use Tahsilat\Resource\Refund;
 use Tahsilat\Resource\ResolvePreAuth;
 use Tahsilat\Resource\TransactionResult;
+use Tahsilat\Util\ErrorCode;
 
 /**
  * Service for transaction operations
@@ -30,21 +31,24 @@ class TransactionService extends AbstractService
      */
     public function retrieve($transactionId, array $opts = []): TransactionResult
     {
-        if (empty($transactionId)) {
-            throw new InvalidRequestException('Transaction ID is required');
-        }
+        $transactionId = $this->pathId($transactionId, 'Transaction');
 
         try {
             $response = $this->request('get', '/transaction/' . $transactionId, [], $opts);
 
             return new TransactionResult($response);
         } catch (ApiErrorException $e) {
-            if ($e->getErrorCode() === 2004 || $e->getCode() === 404) {
-                throw new InvalidRequestException(
+            if ((int) $e->getErrorCode() === ErrorCode::TRANSACTION_NOT_FOUND || $e->getHttpStatus() === 404) {
+                $exception = new InvalidRequestException(
                     "Transaction not found: {$transactionId}",
                     404,
-                    $e->getErrorCode()
+                    $e->getErrorCode(),
+                    $e->getResponseData(),
+                    $e
                 );
+                $exception->setHttpStatus($e->getHttpStatus() ?? 404);
+
+                throw $exception;
             }
 
             throw $e;

@@ -366,39 +366,61 @@ $tahsilat = new \Tahsilat\TahsilatClient('sk_test_YOUR_SECRET_KEY', [
 $tahsilat->setConfig('timeout', 120);
 ```
 
+Ayarlar yalnız verildikleri istemciye aittir. Aynı süreçte canlı ve sandbox istemcisini birlikte kullanabilirsiniz.
+
 ## Hata Yönetimi
 
 ```php
 use Tahsilat\Exception\ApiErrorException;
-use Tahsilat\Exception\AuthenticationException;
-use Tahsilat\Exception\InvalidRequestException;
 use Tahsilat\Exception\NetworkException;
+use Tahsilat\Exception\RateLimitException;
 use Tahsilat\Exception\TahsilatException;
+use Tahsilat\Exception\ValidationException;
 
 try {
     $payment = $tahsilat->payments->create([
         'amount' => 10000,
         'currency' => 'TRY'
     ]);
-} catch (AuthenticationException $e) {
-    // Geçersiz API key
-    echo 'Kimlik doğrulama hatası: ' . $e->getMessage();
-} catch (InvalidRequestException $e) {
-    // Geçersiz istek (örn: işlem bulunamadı)
-    echo 'Geçersiz istek: ' . $e->getMessage();
+} catch (ValidationException $e) {
+    // Alan hataları: ['amount' => ['...']]
+    print_r($e->getValidationErrors());
+} catch (RateLimitException $e) {
+    // Kaç saniye beklenmesi gerektiği (API bildirmediyse null)
+    echo $e->getRetryAfter();
 } catch (ApiErrorException $e) {
-    // API hatası
-    echo 'API Hatası: ' . $e->getMessage();
-    echo 'Hata Kodu: ' . $e->getErrorCode();
-    print_r($e->getResponseData());
+    // Diğer tüm API hataları
+    echo $e->getMessage();
+    echo $e->getHttpStatus();
+    echo $e->getErrorCode();
 } catch (NetworkException $e) {
-    // Ağ hatası
-    echo 'Ağ Hatası: ' . $e->getMessage();
+    if ($e->isRequestSent()) {
+        // İstek API'ye ulaşmış olabilir: ödemeyi tekrar göndermeden önce işlemi kontrol edin
+    } else {
+        // İstek gönderilmedi: güvenle tekrar denenebilir
+    }
 } catch (TahsilatException $e) {
-    // Genel SDK hatası
-    echo 'Hata: ' . $e->getMessage();
+    // Geçersiz API anahtarı ya da istek gönderilmeden reddedilen parametre
+    echo $e->getMessage();
 }
 ```
+
+| Sınıf | Ne zaman |
+|---|---|
+| `ValidationException` | HTTP 400, 422 ya da alan hatası içeren yanıt |
+| `ApiAuthenticationException` | HTTP 401, 403 |
+| `PaymentException` | HTTP 402 |
+| `NotFoundException` | HTTP 404 |
+| `ConflictException` | HTTP 409 |
+| `RateLimitException` | HTTP 429 |
+| `ApiErrorException` | Diğer API hataları; yukarıdakilerin hepsi bu sınıftan türer |
+| `NetworkException` | API'ye ulaşılamadı ya da bağlantı yanıt gelmeden koptu |
+| `AuthenticationException` | API anahtarının biçimi geçersiz |
+| `InvalidRequestException` | Kimlik eksik ya da sayısal değil; `transactions->retrieve()` için işlem bulunamadı |
+
+SDK, ödeme ve iade gibi yazma isteklerini yalnız bağlantı hiç kurulamadıysa tekrar dener; istek API'ye ulaşmış olabilecekse tekrar göndermez.
+
+Çalışan örnekler için [`examples/`](examples) klasörüne bakın.
 
 ## API Key Türleri
 
