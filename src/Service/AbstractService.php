@@ -16,6 +16,8 @@ use Tahsilat\TahsilatClient;
  */
 abstract class AbstractService
 {
+    private const ERROR_CODE_INVALID_TOKEN = 1002;
+
     /**
      * @var TahsilatClient The client instance
      */
@@ -80,7 +82,7 @@ abstract class AbstractService
         try {
             $response = $this->httpClient->request($method, $url, $headers, $params);
         } catch (ApiErrorException $exception) {
-            if ($isTokenPath || $exception->getHttpStatus() !== 401) {
+            if ($isTokenPath || !$this->isTokenRejected($exception)) {
                 throw $exception;
             }
 
@@ -100,6 +102,18 @@ abstract class AbstractService
         }
 
         return $response;
+    }
+
+    /**
+     * Check if the API rejected the access token
+     *
+     * @param ApiErrorException $exception
+     * @return bool
+     */
+    private function isTokenRejected(ApiErrorException $exception): bool
+    {
+        return $exception->getHttpStatus() === 401
+            || ($exception->getHttpStatus() === 403 && (int) $exception->getErrorCode() === self::ERROR_CODE_INVALID_TOKEN);
     }
 
     /**

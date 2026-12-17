@@ -32,12 +32,14 @@ class FakeHttpClient implements HttpClientInterface
      * Queues an ApiErrorException carrying the given HTTP status.
      *
      * @param int $httpStatus
+     * @param string $message
+     * @param int|null $errorCode
      * @return void
      */
-    public function queueHttpError(int $httpStatus, string $message = 'error'): void
+    public function queueHttpError(int $httpStatus, string $message = 'error', ?int $errorCode = null): void
     {
-        $this->queue[] = static function () use ($httpStatus, $message): array {
-            $exception = new ApiErrorException($message, $httpStatus);
+        $this->queue[] = static function () use ($httpStatus, $message, $errorCode): array {
+            $exception = new ApiErrorException($message, $errorCode ?? $httpStatus, $errorCode);
             $exception->setHttpStatus($httpStatus);
 
             throw $exception;
