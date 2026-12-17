@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tahsilat\Service;
 
 use Tahsilat\Exception\ApiErrorException;
+use Tahsilat\Exception\InvalidRequestException;
 use Tahsilat\HttpClient\CurlClient;
 use Tahsilat\HttpClient\HttpClientInterface;
 use Tahsilat\TahsilatClient;
@@ -114,6 +115,49 @@ abstract class AbstractService
     {
         return $exception->getHttpStatus() === 401
             || ($exception->getHttpStatus() === 403 && (int) $exception->getErrorCode() === self::ERROR_CODE_INVALID_TOKEN);
+    }
+
+    /**
+     * Encode a resource ID for use in a request path
+     *
+     * @param int|string $id Resource ID
+     * @param string $name Name used in the error message
+     * @return string
+     * @throws InvalidRequestException When the ID is empty
+     */
+    protected function pathId($id, string $name): string
+    {
+        if (empty($id)) {
+            throw new InvalidRequestException("{$name} ID is required");
+        }
+
+        return rawurlencode((string) $id);
+    }
+
+    /**
+     * Convert the metadata parameter to the indexed key-value format of the API
+     *
+     * @param array<string, mixed> $params Request parameters
+     * @return array<string, mixed>
+     */
+    protected function formatMetadata(array $params): array
+    {
+        if (!isset($params['metadata']) || !is_array($params['metadata'])) {
+            return $params;
+        }
+
+        $formattedMetadata = [];
+
+        foreach ($params['metadata'] as $key => $value) {
+            $formattedMetadata[] = [
+                'key' => (string) $key,
+                'value' => (string) $value
+            ];
+        }
+
+        $params['metadata'] = $formattedMetadata;
+
+        return $params;
     }
 
     /**

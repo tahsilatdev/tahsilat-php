@@ -65,6 +65,31 @@ $customer = $tahsilat->customers->create([
 echo $customer->id;
 ```
 
+#### Diğer Müşteri İşlemleri
+```php
+$customer = $tahsilat->customers->retrieve(20585467989184);
+
+// Kısmi güncelleme yapılmaz: ad, soyad, e-posta, telefon ve ülke zorunludur
+$tahsilat->customers->update(20585467989184, [
+    'name' => 'John',
+    'lastname' => 'Doe',
+    'email' => 'john.doe@example.com',
+    'phone' => '5559876543',
+    'country' => 'TR'
+]);
+
+$result = $tahsilat->customers->search(['search' => 'john', 'page' => 1, 'limit' => 50]);
+
+echo $result->meta['total'];
+foreach ($result->customers as $customer) {
+    echo $customer->getFullName() . PHP_EOL;
+}
+
+$tahsilat->customers->delete(20585467989184);
+```
+
+Müşteri arama filtreleri: `search`, `customer_id`, `name_lastname`, `email`, `phone`, `customer_date` (`start_date`, `end_date`), `metadata` (`key`, `value`).
+
 ### Ürün Oluşturma
 ```php
 $product = $tahsilat->products->create([
@@ -78,6 +103,36 @@ $product = $tahsilat->products->create([
 
 echo $product->id;
 ```
+
+#### Diğer Ürün İşlemleri
+```php
+$product = $tahsilat->products->retrieve(55437751141488);
+
+// Kısmi güncelleme yapılmaz: ürün adı ve fiyat zorunludur
+$tahsilat->products->update(55437751141488, [
+    'product_name' => 'Premium Subscription',
+    'price' => 12999
+]);
+
+// Mevcut metadata'nın tamamının yerine geçer
+$tahsilat->products->updateMetadata(55437751141488, ['category' => 'subscription']);
+
+$result = $tahsilat->products->search([
+    'financial' => ['price' => 10000, 'operator' => '>='],
+    'limit' => 50
+]);
+
+echo $result->meta['total'];
+foreach ($result->products as $product) {
+    echo $product->product_name . PHP_EOL;
+}
+
+$tahsilat->products->delete(55437751141488);
+```
+
+> **Önemli:** Abonelik ürününü güncellerken `is_recurring`, `billing_interval` ve `interval_count` alanlarını da gönderin; gönderilmezse ürün tek seferlik ürüne döner.
+
+Ürün arama filtreleri: `product_id`, `product_name`, `financial` (`price`, `operator`), `product_date` (`start_date`, `end_date`), `metadata` (`key`, `value`).
 
 ### Ödeme Oluşturma
 

@@ -27,7 +27,9 @@ namespace Tahsilat\Resource;
  * @property int|null $billing_interval Billing interval unit (1 day, 2 week, 3 month, 4 year)
  * @property int|null $interval_count Interval multiplier (1-366)
  * @property string|null $recurring_text Human-readable billing interval (e.g., "Aylık", "2 ayda bir")
- * @property string|null $payment_link Payment link if available
+ * @property array|null $payment_link Payment link block (`has_payment_link`)
+ * @property array|null $edit_lock Edit lock block (`locked`, `reason`), only on retrieve
+ * @property array|null $subscription Subscription block (`has_subscription`), only on retrieve
  * @property array $timeline Product activity timeline
  *
  * @package Tahsilat\Resource
