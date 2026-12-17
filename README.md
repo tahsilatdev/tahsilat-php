@@ -96,12 +96,23 @@ $product = $tahsilat->products->create([
     'product_name' => 'Premium Subscription',
     'price' => 9999, // kuruş cinsinden (99.99 TL)
     'description' => 'Aylık premium üyelik',
+    'category_id' => 102, // opsiyonel, gönderilmezse varsayılan kategori atanır
     'metadata' => [
         'category' => 'subscription'
     ]
 ]);
 
 echo $product->id;
+echo $product->category_name; // "Yazılım ve Uygulama"
+```
+
+Kategori numaralarını API'den alabilirsiniz:
+```php
+foreach ($tahsilat->products->listCategories() as $group) {
+    foreach ($group->categories as $category) {
+        echo $group->name . ' / ' . $category['name'] . ': ' . $category['id'] . PHP_EOL;
+    }
+}
 ```
 
 #### Diğer Ürün İşlemleri
@@ -111,7 +122,8 @@ $product = $tahsilat->products->retrieve(55437751141488);
 // Kısmi güncelleme yapılmaz: ürün adı ve fiyat zorunludur
 $tahsilat->products->update(55437751141488, [
     'product_name' => 'Premium Subscription',
-    'price' => 12999
+    'price' => 12999,
+    'category_id' => 102 // gönderilmezse mevcut kategori korunur
 ]);
 
 // Mevcut metadata'nın tamamının yerine geçer

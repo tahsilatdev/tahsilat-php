@@ -10,6 +10,8 @@ namespace Tahsilat\Resource;
  * @property int $id Product ID
  * @property int $merchant_id Merchant ID
  * @property string $product_name Product name
+ * @property int $category_id Product category ID
+ * @property string $category_name Product category name (e.g., "Giyim")
  * @property int $price Product price (in kuruş/cents)
  * @property int|null $currency_id Currency ID
  * @property string $currency_code Currency code (TRY, USD, EUR)
