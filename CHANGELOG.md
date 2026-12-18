@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [1.3.0] - 2026-12-17
+## [1.3.0] - 2026-12-18
 
 ### Added
 - Typed API errors: `ValidationException` (400, 422), `ApiAuthenticationException` (401, 403), `PaymentException` (402), `NotFoundException` (404), `ConflictException` (409) and `RateLimitException` (429, with `getRetryAfter()`). All of them extend `ApiErrorException`, so existing `catch` blocks keep working.
