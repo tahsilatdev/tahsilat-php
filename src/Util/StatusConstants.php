@@ -49,6 +49,9 @@ final class StatusConstants
     public const BILLING_INTERVAL_MONTH = 3;
     public const BILLING_INTERVAL_YEAR = 4;
 
+    public const COMMISSION_BY_MERCHANT = 1;
+    public const COMMISSION_BY_CUSTOMER = 2;
+
     /**
      * Prevent instantiation
      */

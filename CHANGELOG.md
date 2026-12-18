@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-18
+
+### Added
+- Typed API errors: `ValidationException` (400, 422), `ApiAuthenticationException` (401, 403), `PaymentException` (402), `NotFoundException` (404), `ConflictException` (409) and `RateLimitException` (429, with `getRetryAfter()`). All of them extend `ApiErrorException`, so existing `catch` blocks keep working.
+- `NetworkException::isRequestSent()` and `isTimeout()`. When `isRequestSent()` is true, a payment or refund may have been processed although no answer arrived.
+- `ErrorCode` constants and `StatusConstants::COMMISSION_BY_*`.
+- `examples/` directory.
+
+### Changed
+- Timeout, retry and SSL options belong to the client they were given to. Creating a second client no longer changes the first one, and `setConfig()` applies to services already in use. The `Tahsilat::set*()` methods keep working as defaults for clients that do not set the option themselves; because creating a client no longer resets them, a value set before the client is created now applies too.
+- Read requests are also repeated when the connection breaks. Payments, refunds and other writes are repeated only when the connection could not be established.
+- Transaction, subscription, customer and product IDs must be numeric; anything else throws `InvalidRequestException` before a request is sent.
+- An `expires_at` outside the 10-minute token lifetime is ignored.
+- `Tahsilat::VERSION` follows the released version again.
+
+### Fixed
+- cURL could silently resend a payment when a reused connection had been closed; writes now always open a new connection.
+
+### Security
+- `var_dump()` and `print_r()` of a client no longer show the secret key or the access token.
+- The raw response body is no longer part of the error message when the API answers with invalid JSON.
+- Responses larger than 10 MB are rejected.
+
+## [1.2.11] and earlier 1.2 releases
+
 ### Added
 - Product categories: `products->create()` accepts `category_id` (the API assigns the default category when it is omitted), `Product` exposes `category_id` and `category_name`, and `products->listCategories()` calls `GET products/categories` and returns the groups as `ProductCategoryGroup[]`.
 - Product management: `products->retrieve()`, `update()`, `updateMetadata()`, `search()` and `delete()`.
@@ -41,7 +66,7 @@ All notable changes to this project will be documented in this file.
 - Full support for PHP 7.4, 8.0, 8.1, 8.2, 8.3, 8.4 and 8.5
 - PHP 8.2+ compatibility with `#[\AllowDynamicProperties]` attribute
 - `Tahsilat::reset()` method added for testing environments
-- `verifyHmacSignature()` and `parseSignatureHeader()` methods added to Webhook class
+- `parseSignatureHeader()` method added to Webhook class
 
 ### Improvements
 - cURL handle check uses `CurlHandle` class for PHP 8.0+

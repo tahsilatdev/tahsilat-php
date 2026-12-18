@@ -4,7 +4,7 @@
  * Tahsilat PHP SDK
  *
  * @package Tahsilat
- * @version 2.0.0
+ * @version 1.3.0
  * @requires PHP >= 7.4.0
  */
 
@@ -50,11 +50,18 @@ require_once __DIR__ . '/src/TahsilatClient.php';
 
 // HTTP Client
 require_once __DIR__ . '/src/HttpClient/HttpClientInterface.php';
+require_once __DIR__ . '/src/HttpClient/ResponseParser.php';
 require_once __DIR__ . '/src/HttpClient/CurlClient.php';
 
 // Exceptions
 require_once __DIR__ . '/src/Exception/TahsilatException.php';
 require_once __DIR__ . '/src/Exception/ApiErrorException.php';
+require_once __DIR__ . '/src/Exception/ValidationException.php';
+require_once __DIR__ . '/src/Exception/ApiAuthenticationException.php';
+require_once __DIR__ . '/src/Exception/PaymentException.php';
+require_once __DIR__ . '/src/Exception/NotFoundException.php';
+require_once __DIR__ . '/src/Exception/ConflictException.php';
+require_once __DIR__ . '/src/Exception/RateLimitException.php';
 require_once __DIR__ . '/src/Exception/AuthenticationException.php';
 require_once __DIR__ . '/src/Exception/InvalidRequestException.php';
 require_once __DIR__ . '/src/Exception/NetworkException.php';
@@ -92,3 +99,4 @@ require_once __DIR__ . '/src/Service/SubscriptionService.php';
 require_once __DIR__ . '/src/Util/RequestOptions.php';
 require_once __DIR__ . '/src/Util/Webhook.php';
 require_once __DIR__ . '/src/Util/StatusConstants.php';
+require_once __DIR__ . '/src/Util/ErrorCode.php';

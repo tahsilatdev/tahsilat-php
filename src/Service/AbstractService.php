@@ -6,9 +6,11 @@ namespace Tahsilat\Service;
 
 use Tahsilat\Exception\ApiErrorException;
 use Tahsilat\Exception\InvalidRequestException;
+use Tahsilat\Exception\NetworkException;
 use Tahsilat\HttpClient\CurlClient;
 use Tahsilat\HttpClient\HttpClientInterface;
 use Tahsilat\TahsilatClient;
+use Tahsilat\Util\ErrorCode;
 
 /**
  * Abstract base class for all services
@@ -17,8 +19,6 @@ use Tahsilat\TahsilatClient;
  */
 abstract class AbstractService
 {
-    private const ERROR_CODE_INVALID_TOKEN = 1002;
-
     /**
      * @var TahsilatClient The client instance
      */
@@ -38,7 +38,7 @@ abstract class AbstractService
     public function __construct(TahsilatClient $client, ?HttpClientInterface $httpClient = null)
     {
         $this->client = $client;
-        $this->httpClient = $httpClient ?? new CurlClient();
+        $this->httpClient = $httpClient ?? new CurlClient($client);
     }
 
     /**
@@ -76,7 +76,9 @@ abstract class AbstractService
             $headers['Authorization'] = 'Bearer ' . $this->client->getApiKey();
         } else {
             // Lazily mint (or refresh a nearly-expired) access token.
-            $this->client->ensureAccessToken();
+            $this->acquireToken(function (): void {
+                $this->client->ensureAccessToken();
+            });
             $headers['Authorization'] = 'Bearer ' . $this->client->getAccessToken();
         }
 
@@ -89,7 +91,9 @@ abstract class AbstractService
 
             // The token was revoked/expired server-side: mint a fresh one and
             // retry exactly once, then let any failure surface.
-            $this->client->refreshAccessToken();
+            $this->acquireToken(function (): void {
+                $this->client->refreshAccessToken();
+            });
             $headers['Authorization'] = 'Bearer ' . $this->client->getAccessToken();
 
             $response = $this->httpClient->request($method, $url, $headers, $params);
@@ -106,6 +110,27 @@ abstract class AbstractService
     }
 
     /**
+     * Obtain an access token, reporting a network failure as a request that was never sent
+     *
+     * @param callable(): void $obtain
+     * @return void
+     * @throws NetworkException When the token request fails
+     */
+    private function acquireToken(callable $obtain): void
+    {
+        try {
+            $obtain();
+        } catch (NetworkException $exception) {
+            throw NetworkException::forRequest(
+                'Could not obtain an access token, so the request was not sent. ' . $exception->getMessage(),
+                false,
+                $exception->isTimeout(),
+                $exception
+            );
+        }
+    }
+
+    /**
      * Check if the API rejected the access token
      *
      * @param ApiErrorException $exception
@@ -114,16 +139,16 @@ abstract class AbstractService
     private function isTokenRejected(ApiErrorException $exception): bool
     {
         return $exception->getHttpStatus() === 401
-            || ($exception->getHttpStatus() === 403 && (int) $exception->getErrorCode() === self::ERROR_CODE_INVALID_TOKEN);
+            || ($exception->getHttpStatus() === 403 && (int) $exception->getErrorCode() === ErrorCode::INVALID_TOKEN);
     }
 
     /**
-     * Encode a resource ID for use in a request path
+     * Validate a resource ID for use in a request path
      *
      * @param int|string $id Resource ID
      * @param string $name Name used in the error message
      * @return string
-     * @throws InvalidRequestException When the ID is empty
+     * @throws InvalidRequestException When the ID is empty or not numeric
      */
     protected function pathId($id, string $name): string
     {
@@ -131,7 +156,13 @@ abstract class AbstractService
             throw new InvalidRequestException("{$name} ID is required");
         }
 
-        return rawurlencode((string) $id);
+        $id = trim((string) $id);
+
+        if (!ctype_digit($id)) {
+            throw new InvalidRequestException("{$name} ID must contain only digits");
+        }
+
+        return $id;
     }
 
     /**

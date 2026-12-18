@@ -28,11 +28,7 @@ class SubscriptionService extends AbstractService
      */
     public function cancel($subscriptionId, array $opts = []): SubscriptionCancellation
     {
-        if (empty($subscriptionId)) {
-            throw new InvalidRequestException('Subscription ID is required');
-        }
-
-        $response = $this->request('post', '/subscriptions/' . rawurlencode((string) $subscriptionId) . '/cancel', [], $opts);
+        $response = $this->request('post', '/subscriptions/' . $this->pathId($subscriptionId, 'Subscription') . '/cancel', [], $opts);
 
         return new SubscriptionCancellation($response);
     }

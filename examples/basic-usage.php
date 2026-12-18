@@ -9,10 +9,10 @@
  */
 
 // Composer autoloader kullanıyorsanız:
-// require_once __DIR__ . '/vendor/autoload.php';
+// require_once __DIR__ . '/../vendor/autoload.php';
 
 // Manuel kurulum için:
-require_once __DIR__ . '/init.php';
+require_once __DIR__ . '/../init.php';
 
 use Tahsilat\TahsilatClient;
 use Tahsilat\Exception\ApiErrorException;
@@ -32,7 +32,7 @@ try {
     ]);
 
     echo "SDK Başarıyla başlatıldı!\n";
-    echo "Ortam: " . ($tahsilat->getConfig('verify_ssl_certs') ? 'Production' : 'Development') . "\n\n";
+    echo "API adresi: " . $tahsilat->getApiBase() . "\n\n";
 
     // Örnek: Müşteri oluşturma
     /*

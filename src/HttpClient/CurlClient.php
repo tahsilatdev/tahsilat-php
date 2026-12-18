@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Tahsilat\HttpClient;
 
-use Tahsilat\Exception\ApiErrorException;
 use Tahsilat\Exception\NetworkException;
 use Tahsilat\Tahsilat;
+use Tahsilat\TahsilatClient;
 use CurlHandle;
 
 /**
@@ -16,15 +16,25 @@ use CurlHandle;
  */
 class CurlClient implements HttpClientInterface
 {
+    private const MAX_RESPONSE_BYTES = 10485760;
+
+    private const NOT_SENT_ERRORS = [
+        CURLE_COULDNT_RESOLVE_PROXY,
+        CURLE_COULDNT_RESOLVE_HOST,
+        CURLE_COULDNT_CONNECT,
+        CURLE_SSL_CONNECT_ERROR,
+        CURLE_SSL_CACERT,
+    ];
+
     /**
      * @var CurlHandle|resource|null cURL handle (CurlHandle in PHP 8+, resource in PHP 7.x)
      */
     private $curlHandle;
 
     /**
-     * @var array<int, mixed> Default cURL options
+     * @var TahsilatClient|null Client whose options apply; the global settings apply without one
      */
-    private array $defaultOptions;
+    private ?TahsilatClient $client;
 
     /**
      * @var bool Whether this is a token request
@@ -34,15 +44,17 @@ class CurlClient implements HttpClientInterface
     /**
      * Constructor
      *
+     * @param TahsilatClient|null $client Client whose connection options apply
      * @throws NetworkException When cURL extension is not available
      */
-    public function __construct()
+    public function __construct(?TahsilatClient $client = null)
     {
+        $this->client = $client;
         $this->initializeCurl();
     }
 
     /**
-     * Initialize cURL handle and set default options
+     * Initialize cURL handle
      *
      * @return void
      * @throws NetworkException When cURL extension is not available
@@ -50,22 +62,27 @@ class CurlClient implements HttpClientInterface
     private function initializeCurl(): void
     {
         if (!extension_loaded('curl')) {
-            throw new NetworkException('cURL extension is not available');
+            throw NetworkException::forRequest('cURL extension is not available', false);
         }
 
         $handle = curl_init();
         if ($handle === false) {
-            throw new NetworkException('Failed to initialize cURL');
+            throw NetworkException::forRequest('Failed to initialize cURL', false);
         }
 
         $this->curlHandle = $handle;
+    }
 
-        $this->defaultOptions = [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HEADER => true,
-            CURLOPT_CONNECTTIMEOUT => Tahsilat::getConnectTimeout(),
-            CURLOPT_TIMEOUT => Tahsilat::getTimeout(),
-            CURLOPT_HTTPHEADER => [],
+    /**
+     * Build the cURL options shared by every request
+     *
+     * @return array<int, mixed>
+     */
+    private function buildDefaultOptions(): array
+    {
+        $options = [
+            CURLOPT_CONNECTTIMEOUT => (int) $this->option('connect_timeout', Tahsilat::getConnectTimeout()),
+            CURLOPT_TIMEOUT => (int) $this->option('timeout', Tahsilat::getTimeout()),
             CURLOPT_FAILONERROR => false,
             CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
             // Security: Disable following redirects to prevent SSRF
@@ -74,30 +91,44 @@ class CurlClient implements HttpClientInterface
         ];
 
         // SSL options - always verify in production
-        if (Tahsilat::getVerifySslCerts()) {
-            $this->defaultOptions[CURLOPT_SSL_VERIFYPEER] = true;
-            $this->defaultOptions[CURLOPT_SSL_VERIFYHOST] = 2;
+        if ($this->option('verify_ssl_certs', Tahsilat::getVerifySslCerts())) {
+            $options[CURLOPT_SSL_VERIFYPEER] = true;
+            $options[CURLOPT_SSL_VERIFYHOST] = 2;
 
-            $caBundlePath = Tahsilat::getCaBundlePath();
+            $caBundlePath = $this->option('ca_bundle_path', Tahsilat::getCaBundlePath());
             if ($caBundlePath !== null) {
-                $this->defaultOptions[CURLOPT_CAINFO] = $caBundlePath;
+                $options[CURLOPT_CAINFO] = $caBundlePath;
             }
         } else {
             // Warning: Only disable SSL verification in development environments
-            $this->defaultOptions[CURLOPT_SSL_VERIFYPEER] = false;
-            $this->defaultOptions[CURLOPT_SSL_VERIFYHOST] = 0;
+            $options[CURLOPT_SSL_VERIFYPEER] = false;
+            $options[CURLOPT_SSL_VERIFYHOST] = 0;
         }
 
         // Set user agent
         $curlVersion = curl_version();
         $curlVersionString = is_array($curlVersion) ? ($curlVersion['version'] ?? 'unknown') : 'unknown';
 
-        $this->defaultOptions[CURLOPT_USERAGENT] = sprintf(
+        $options[CURLOPT_USERAGENT] = sprintf(
             'Tahsilat-PHP/%s (PHP %s; cURL %s)',
             Tahsilat::VERSION,
             PHP_VERSION,
             $curlVersionString
         );
+
+        return $options;
+    }
+
+    /**
+     * Read a connection option of the client
+     *
+     * @param string $name Option name
+     * @param mixed $default Global setting
+     * @return mixed
+     */
+    private function option(string $name, $default)
+    {
+        return $this->client === null ? $default : $this->client->getConfig($name, $default);
     }
 
     /**
@@ -120,7 +151,7 @@ class CurlClient implements HttpClientInterface
             $this->initializeCurl();
         }
 
-        $opts = $this->defaultOptions;
+        $opts = $this->buildDefaultOptions();
         $opts[CURLOPT_URL] = $url;
         $opts[CURLOPT_CUSTOMREQUEST] = strtoupper($method);
 
@@ -145,68 +176,122 @@ class CurlClient implements HttpClientInterface
             }
         }
 
-        // The handle is reused: without a reset the previous request's body is sent again
-        curl_reset($this->curlHandle);
-        curl_setopt_array($this->curlHandle, $opts);
+        $isSafeToRepeat = $upperMethod === 'GET' || $this->isTokenRequest;
 
-        // Execute request with retries
-        $retries = 0;
-        $maxRetries = Tahsilat::getMaxRetries();
-        $response = false;
+        // cURL silently resends a request when a reused connection turns out to be closed
+        $opts[CURLOPT_FRESH_CONNECT] = !$isSafeToRepeat;
 
-        while ($retries <= $maxRetries) {
-            $response = curl_exec($this->curlHandle);
+        $response = $this->send($opts, $isSafeToRepeat);
 
-            if ($response === false) {
-                $errno = curl_errno($this->curlHandle);
-                $error = curl_error($this->curlHandle);
+        return ResponseParser::parse($response['status'], $response['body'], $response['retry_after']);
+    }
 
-                if ($retries < $maxRetries && $this->shouldRetry($errno, $upperMethod)) {
-                    $retries++;
-                    // Exponential backoff with jitter (max 2 seconds)
-                    $sleepTime = min($retries * 500000 + random_int(0, 100000), 2000000);
-                    usleep($sleepTime);
-                    continue;
+    /**
+     * Send a request, repeating it only when that cannot duplicate its effect
+     *
+     * @param array<int, mixed> $opts cURL options
+     * @param bool $isSafeToRepeat Whether the request may be sent twice
+     * @return array{status: int, body: string, retry_after: string|null}
+     * @throws NetworkException When the request fails
+     */
+    private function send(array $opts, bool $isSafeToRepeat): array
+    {
+        $maxRetries = (int) $this->option('max_retries', Tahsilat::getMaxRetries());
+
+        for ($attempt = 0; ; $attempt++) {
+            try {
+                return $this->execute($opts);
+            } catch (NetworkException $exception) {
+                $mayRepeat = $isSafeToRepeat || (!$exception->isRequestSent() && !$exception->isTimeout());
+
+                if ($attempt >= $maxRetries || !$mayRepeat) {
+                    throw $exception;
                 }
 
-                throw new NetworkException("cURL error {$errno}: {$error}");
+                // Exponential backoff with jitter (max 2 seconds)
+                usleep(min(($attempt + 1) * 500000 + random_int(0, 100000), 2000000));
+            }
+        }
+    }
+
+    /**
+     * Execute a single attempt
+     *
+     * @param array<int, mixed> $opts cURL options
+     * @return array{status: int, body: string, retry_after: string|null}
+     * @throws NetworkException When the request fails
+     */
+    private function execute(array $opts): array
+    {
+        $handle = $this->curlHandle;
+        $body = '';
+        $retryAfter = null;
+        $isTooLarge = false;
+
+        $opts[CURLOPT_HEADERFUNCTION] = static function ($handle, string $line) use (&$retryAfter): int {
+            if (stripos($line, 'Retry-After:') === 0) {
+                $retryAfter = trim(substr($line, strlen('Retry-After:')));
             }
 
-            break;
-        }
+            return strlen($line);
+        };
+        $opts[CURLOPT_WRITEFUNCTION] = static function ($handle, string $chunk) use (&$body, &$isTooLarge): int {
+            if (strlen($body) + strlen($chunk) > self::MAX_RESPONSE_BYTES) {
+                $isTooLarge = true;
 
-        if (!is_string($response)) {
-            throw new NetworkException('Invalid response from server');
-        }
+                return 0;
+            }
 
-        // Parse response
-        $headerSize = (int) curl_getinfo($this->curlHandle, CURLINFO_HEADER_SIZE);
-        $httpCode = (int) curl_getinfo($this->curlHandle, CURLINFO_HTTP_CODE);
-        $responseBody = substr($response, $headerSize);
+            $body .= $chunk;
 
-        // Handle empty response
-        if (empty($responseBody)) {
-            throw new ApiErrorException('Empty response from API', $httpCode);
-        }
+            return strlen($chunk);
+        };
 
-        // Parse response body
-        $data = json_decode($responseBody, true);
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            throw new ApiErrorException(
-                sprintf('Invalid JSON response: %s. Response: %s', json_last_error_msg(), substr($responseBody, 0, 500)),
-                $httpCode
+        // The handle is reused: without a reset the previous request's body is sent again
+        curl_reset($handle);
+        curl_setopt_array($handle, $opts);
+
+        if (curl_exec($handle) === false) {
+            if ($isTooLarge) {
+                throw NetworkException::forRequest(
+                    sprintf('The Tahsilat API response exceeded %d bytes', self::MAX_RESPONSE_BYTES),
+                    true
+                );
+            }
+
+            $errno = curl_errno($handle);
+
+            throw NetworkException::forRequest(
+                sprintf('cURL error %d: %s', $errno, curl_error($handle)),
+                $this->isRequestSent($errno),
+                $errno === CURLE_OPERATION_TIMEOUTED
             );
         }
 
-        // Check for API errors
-        if (isset($data['status']) && $data['status'] === false) {
-            $this->handleApiError($data, $httpCode);
-        } elseif ($httpCode >= 400) {
-            // If HTTP error but no status field, still handle as error
-            $this->handleApiError($data, $httpCode);
+        return [
+            'status' => (int) curl_getinfo($handle, CURLINFO_HTTP_CODE),
+            'body' => $body,
+            'retry_after' => $retryAfter,
+        ];
+    }
+
+    /**
+     * Determine whether a failed request may have reached the API
+     *
+     * @param int $errno cURL error number
+     * @return bool
+     */
+    private function isRequestSent(int $errno): bool
+    {
+        if (in_array($errno, self::NOT_SENT_ERRORS, true)) {
+            return false;
         }
 
-        return $data;
+        if ($errno !== CURLE_OPERATION_TIMEOUTED) {
+            return true;
+        }
+
+        return (int) curl_getinfo($this->curlHandle, CURLINFO_REQUEST_SIZE) > 0;
     }
 
     /**
@@ -259,76 +344,6 @@ class CurlClient implements HttpClientInterface
             $formatted[] = $key . ': ' . $value;
         }
         return $formatted;
-    }
-
-    /**
-     * Determine if request should be retried
-     *
-     * @param int $errno cURL error number
-     * @param string $method Uppercased HTTP method of the request
-     * @return bool Whether to retry
-     */
-    private function shouldRetry(int $errno, string $method): bool
-    {
-        $connectionErrors = [
-            CURLE_COULDNT_CONNECT,
-            CURLE_COULDNT_RESOLVE_HOST,
-            CURLE_SSL_CONNECT_ERROR,
-        ];
-
-        // Connection-establishment failures never reached the server, so any method is safe to retry.
-        if (in_array($errno, $connectionErrors, true)) {
-            return true;
-        }
-
-        // A timed-out request may have been processed server-side; retrying a mutating
-        // call could duplicate its side effect (e.g. a second partial refund), so
-        // timeouts are only retried for read requests and token creation.
-        if ($errno === CURLE_OPERATION_TIMEOUTED) {
-            return $method === 'GET' || $this->isTokenRequest;
-        }
-
-        return false;
-    }
-
-    /**
-     * Handle API error response
-     *
-     * @param array<string, mixed> $data Response data
-     * @param int $httpCode HTTP status code
-     * @return never
-     * @throws ApiErrorException
-     */
-    private function handleApiError(array $data, int $httpCode): void
-    {
-        $message = $data['message'] ?? 'Unknown error occurred';
-        $errorCode = $data['error_code'] ?? null;
-
-        // If there are validation errors, append them to the message
-        if (isset($data['errors']) && is_array($data['errors']) && !empty($data['errors'])) {
-            $validationErrors = [];
-            foreach ($data['errors'] as $field => $messages) {
-                if (is_array($messages)) {
-                    foreach ($messages as $msg) {
-                        $validationErrors[] = $field . ': ' . $msg;
-                    }
-                } else {
-                    $validationErrors[] = $field . ': ' . $messages;
-                }
-            }
-
-            if (!empty($validationErrors)) {
-                $message .= ' ' . implode(' ', $validationErrors);
-            }
-        }
-
-        // Use error_code as exception code if available, otherwise use HTTP status code
-        $exceptionCode = $errorCode !== null ? (int) $errorCode : $httpCode;
-
-        $exception = new ApiErrorException($message, $exceptionCode, $errorCode, $data);
-        $exception->setHttpStatus($httpCode);
-
-        throw $exception;
     }
 
     /**
