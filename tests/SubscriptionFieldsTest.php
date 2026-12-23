@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Tahsilat\Resource\Product;
 use Tahsilat\Resource\TransactionResult;
 use Tahsilat\Resource\WebhookEvent;
+use Tahsilat\Service\PaymentService;
 use Tahsilat\Service\ProductService;
 use Tahsilat\Tahsilat;
 use Tahsilat\Util\StatusConstants;
@@ -45,16 +46,38 @@ class SubscriptionFieldsTest extends TestCase
             'is_recurring' => true,
             'billing_interval' => StatusConstants::BILLING_INTERVAL_MONTH,
             'interval_count' => 1,
+            'billing_day' => 4,
         ]);
 
         $sent = $fake->calls[0]['params'];
         $this->assertTrue($sent['is_recurring']);
         $this->assertSame(StatusConstants::BILLING_INTERVAL_MONTH, $sent['billing_interval']);
         $this->assertSame(1, $sent['interval_count']);
+        $this->assertSame(4, $sent['billing_day']);
 
         $this->assertInstanceOf(Product::class, $product);
         $this->assertTrue($product->isRecurring());
         $this->assertSame('Aylık', $product->getRecurringText());
+    }
+
+    public function testPaymentCreatePassesScheduleFieldsThrough(): void
+    {
+        $fake = new FakeHttpClient();
+        $client = new TestableTahsilatClient('sk_test_subscriptionkey', $fake);
+        $client->setAccessToken('tok_ready');
+        $fake->queue(['status' => true, 'data' => ['transaction_id' => 75690998341504]]);
+
+        (new PaymentService($client, $fake))->create([
+            'amount' => 250000,
+            'currency' => 'TRY',
+            'product_ids' => [55195540441484],
+            'first_charge_date' => '2027-01-01',
+            'prorate_first_payment' => true,
+        ]);
+
+        $sent = $fake->calls[0]['params'];
+        $this->assertSame('2027-01-01', $sent['first_charge_date']);
+        $this->assertTrue($sent['prorate_first_payment']);
     }
 
     public function testNonRecurringProductHelpers(): void
