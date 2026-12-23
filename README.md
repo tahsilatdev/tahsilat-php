@@ -17,7 +17,7 @@ Tahsilat Payment Gateway için resmi PHP SDK.
 - **Canlı ortamda IP izin listesi:** Canlı (live) API çağrıları yalnızca
   panelden tanımladığınız sunucu IP adreslerinden kabul edilir. Entegrasyon
   canlıya alınmadan önce sunucunuzun çıkış IP'sini Tahsilat panelinden
-  eklediğinizden emin olun — aksi halde tüm istekler 401 döner.
+  eklediğinizden emin olun, aksi halde tüm istekler 401 döner.
 - **Access token yönetimi otomatiktir:** SDK, access token'ı ilk API
   çağrısında alır, süresi dolmadan (60 sn marj) otomatik yeniler ve 401
   durumunda bir kez tazeleyip isteği tekrarlar. Elle token yönetimi
@@ -330,7 +330,7 @@ $commissions = $tahsilat->commissions->search();
 foreach ($commissions as $commission) {
     // Her satır hangi POS'a ve hangi kart senaryosuna ait olduğunu taşır:
     // pos_name + installment + card_type + is_on_us + is_foreign
-    echo $commission->getBankName() . ' — ';
+    echo $commission->getBankName() . ': ';
     echo $commission->installment_text . ': %' . $commission->commission_rate;
     echo ' (' . ($commission->card_type ?? 'tüm kartlar');
     echo $commission->isForeign() ? ', yabancı' : ', yerli';

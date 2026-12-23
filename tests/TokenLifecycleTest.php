@@ -81,7 +81,7 @@ class TokenLifecycleTest extends TestCase
         $client = new TestableTahsilatClient(self::API_KEY, $fake);
         $service = new CommissionService($client, $fake);
 
-        // Expires in 30s — inside the 60s safety margin.
+        // Expires in 30s, inside the 60s safety margin.
         $fake->queue($this->tokenResponse('tok_short', 30));
         $fake->queue(['status' => true, 'data' => []]);
         $service->search();
