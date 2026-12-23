@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-23
+
+### Added
+- README section and tests for the subscription schedule fields: `billing_day` on products; `first_charge_date`, `first_payment_amount` and `prorate_first_payment` on payments. The client sends them as given, so earlier versions can use them too.
+
 ## [1.3.0] - 2026-12-18
 
 ### Added

@@ -28,6 +28,7 @@ namespace Tahsilat\Resource;
  * @property bool $is_recurring Whether the product is a subscription (recurring) product
  * @property int|null $billing_interval Billing interval unit (1 day, 2 week, 3 month, 4 year)
  * @property int|null $interval_count Interval multiplier (1-366)
+ * @property int|null $billing_day Day of the month the subscription is charged on (1-28), null when it follows the first payment
  * @property string|null $recurring_text Human-readable billing interval (e.g., "Aylık", "2 ayda bir")
  * @property array|null $payment_link Payment link block (`has_payment_link`)
  * @property array|null $edit_lock Edit lock block (`locked`, `reason`), only on retrieve
